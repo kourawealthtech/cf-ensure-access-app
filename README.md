@@ -65,14 +65,17 @@ Bypass policy.
 ```
 
 - Write each entry as `<hostname>/<pattern>`. A bare `/<pattern>` is accepted only when the
-  application has one destination.
+  application has one destination. Entries are separated by commas, spaces or newlines.
+- The pattern is the full request path. It must lie inside a destination's path, and it goes
+  to the most specific such destination: with destinations `host` and `host/api`,
+  `host/api/health` goes to `host/api`. A destination whose path has a `*` takes no public paths.
 - `*` matches anything, across segments too: `/hooks/*/events` matches `/hooks/a/b/events`.
-  At most one `*` per segment, and at most 25 patterns per hostname.
+  At most one `*` per segment, and at most 25 patterns per destination.
 - There is no implicit wildcard. `/health` does not cover `/health/` or `/health/live`, and
   `/assets/*` does not cover `/assets`. To keep what a path-scoped application covered
   (`host/api` covers `/api` and everything under it), list both: `/api` and `/api/*`.
-- `/*` is refused: it would make the whole hostname public. Leave such a hostname out of
-  Access instead.
+- A pattern that covers a whole destination is refused: `/*` on `host`, or `/api/*` on
+  `host/api`. Leave such a destination out of Access instead.
 
 ⚠️ A matching request skips Access sign-in **and every Access policy**, and it does not fall
 through to a broader Access application. A narrower Access application on the same hostname
