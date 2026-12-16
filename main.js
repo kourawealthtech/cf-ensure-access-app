@@ -4,6 +4,7 @@
 
 const fs = require("fs");
 const cp = require("child_process");
+const { buildDestinations, splitList } = require("./destinations");
 
 const CF_API_BASE_URL = "https://api.cloudflare.com/client/v4";
 
@@ -72,27 +73,28 @@ const desiredConfig = () => {
   if (process.env.INPUT_IDPS?.trim().length) {
     config.allowed_idps = process.env.INPUT_IDPS.trim().split(",").map((x) => x.trim());
   }
-  if (process.env.INPUT_DESTINATIONS?.trim().length) {
-    const uris = process.env.INPUT_DESTINATIONS.trim().split(/[,\s]/).map((x) => x.trim()).filter((uri) => uri.length);
-    config.domain = uris[0];
-    config.self_hosted_domains = uris;
-  } else {
-    config.domain = process.env.INPUT_DOMAIN;
-  }
+  // `destinations` supersedes the deprecated `self_hosted_domains` (the API
+  // ignores the latter when both are sent), and only `destinations` can carry
+  // public path overrides.
+  const uris = process.env.INPUT_DESTINATIONS?.trim().length
+    ? splitList(process.env.INPUT_DESTINATIONS)
+    : [process.env.INPUT_DOMAIN?.trim()].filter(Boolean);
+  config.destinations = buildDestinations(uris, process.env.INPUT_PUBLIC_PATHS);
+  config.domain = uris[0];
 
-  console.log("Desired Access application configuration:", config);
+  console.log("Desired Access application configuration:", JSON.stringify(config, null, 2));
 
   return config;
 };
 
-const createApp = () => {
+const createApp = (config) => {
   // https://developers.cloudflare.com/api/resources/zero_trust/subresources/access/subresources/applications/methods/create/
   const { status, stdout } = cp.spawnSync("curl", [
     ...["--request", "POST"],
     ...["--header", `Authorization: Bearer ${process.env.INPUT_TOKEN}`],
     ...["--header", "Content-Type: application/json"],
     ...["--silent", "--data"],
-    JSON.stringify(desiredConfig()),
+    JSON.stringify(config),
     `${CF_API_BASE_URL}/accounts/${process.env.INPUT_ACCOUNT_ID}/access/apps`,
   ]);
 
@@ -112,14 +114,14 @@ const createApp = () => {
   setOutput('id', result.id);
 };
 
-const updateApp = (id) => {
+const updateApp = (id, config) => {
   // https://developers.cloudflare.com/api/resources/zero_trust/subresources/access/subresources/applications/methods/update/
   const { status, stdout } = cp.spawnSync("curl", [
     ...["--request", "PUT"],
     ...["--header", `Authorization: Bearer ${process.env.INPUT_TOKEN}`],
     ...["--header", "Content-Type: application/json"],
     ...["--silent", "--data"],
-    JSON.stringify(desiredConfig()),
+    JSON.stringify(config),
     `${CF_API_BASE_URL}/accounts/${process.env.INPUT_ACCOUNT_ID}/access/apps/${id}`,
   ]);
 
@@ -139,9 +141,18 @@ const updateApp = (id) => {
   setOutput('id', id);
 }
 
+// Validate the inputs before touching the API, so a bad entry changes nothing.
+let config;
+try {
+  config = desiredConfig();
+} catch (err) {
+  console.log(`::error::${err.message}`);
+  process.exit(1);
+}
+
 const id = getCurrentAppId();
 if (!id) {
-  createApp();
+  createApp(config);
 } else {
-  updateApp(id);
+  updateApp(id, config);
 }
