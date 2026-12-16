@@ -12,6 +12,16 @@ inputs:
   destinations:
     description: "Access Application destinations (comma or newline separated list of URIs)"
     required: false
+  public_paths:
+    description: >-
+      Paths that skip Access entirely: no sign-in and no policy check (comma, space or
+      newline separated). Write each as <hostname>/<pattern>, e.g. example.com/health or
+      example.com/assets/*; a bare /<pattern> is accepted when the application has one
+      destination. The pattern is the full request path and must lie inside a destination's
+      path. No implicit wildcard: /health does not cover /health/ or /health/x.
+      At most 25 per destination. Omit to keep every path behind Access.
+    required: false
+    default: ""
   idps:
     description: "Allowed IDPs (comma separated list of IDP IDs). Omit for a bypass-only application (e.g. a policy with decision=bypass) that has no identity provider at all."
     required: false
